@@ -1,0 +1,49 @@
+# ifn-connect-improved quality gate — Azure DevOps est le seul moteur CI (règle ANSUT).
+# Modèle : mission-maestro/azure-pipelines.yml (pipeline maestro-quality, n° 44).
+# Étapes = scripts réellement présents dans package.json : check (tsc), test (vitest), build.
+# Pas de script lint dans le dépôt → pas d'étape ESLint.
+# Installation verrouillée via package-lock.json (pas de pnpm-lock.yaml dans le dépôt).
+# Chaque étape s'exécute même si la précédente échoue, pour voir l'état complet du code.
+trigger:
+  branches:
+    include:
+      - main
+pr:
+  branches:
+    include:
+      - main
+
+name: ifn-connect-improved-quality-$(Date:yyyyMMdd)$(Rev:.r)
+
+pool:
+  vmImage: ubuntu-22.04
+
+variables:
+  CI: 'true'
+
+jobs:
+  - job: quality
+    displayName: 'TypeScript, tests, build'
+    timeoutInMinutes: 20
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: 'Node.js 22'
+        inputs:
+          versionSpec: '22.x'
+
+      - bash: npm ci --no-audit --no-fund
+        displayName: 'Install locked dependencies'
+
+      - bash: npm run check
+        displayName: 'TypeScript (tsc --noEmit)'
+
+      - bash: npx vitest run
+        displayName: 'Unit and integration tests'
+        condition: succeededOrFailed()
+
+      - bash: npm run build
+        displayName: 'Production build'
+        condition: succeededOrFailed()
